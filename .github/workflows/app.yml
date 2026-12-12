@@ -25,6 +25,8 @@ env:
 jobs:
   build:
     name: Build, scan and push image
+    # Skipped until the AWS repo variables exist, so pushes stay green before the lab starts
+    if: vars.AWS_ROLE_ARN != ''
     runs-on: ubuntu-latest
     permissions:
       contents: read
