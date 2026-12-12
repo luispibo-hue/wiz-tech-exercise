@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tasky
+  labels:
+    # Pod Security Admission (built into Kubernetes):
+    #   enforce baseline -> rejects privileged pods, hostPath, host networking
+    #   warn/audit restricted -> kubectl prints warnings for anything weaker than "restricted"
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

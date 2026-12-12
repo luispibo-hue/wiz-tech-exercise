@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tasky
+  namespace: tasky
+---
+# INTENTIONAL WEAKNESS (brief): the app's service account is bound to cluster-admin.
+# Anyone who compromises the app container can control the whole cluster.
+# Check it live:  kubectl auth can-i '*' '*' --as=system:serviceaccount:tasky:tasky
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: tasky-cluster-admin
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+  - kind: ServiceAccount
+    name: tasky
+    namespace: tasky

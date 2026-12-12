@@ -1,0 +1,25 @@
+# Requirement: exposed through a Kubernetes Ingress and a cloud load balancer.
+# The AWS Load Balancer Controller sees this Ingress and creates an internet-facing
+# Application Load Balancer in the public subnets that sends traffic straight to pod IPs.
+# Note: plain HTTP (no TLS). Production would add an ACM certificate and redirect to HTTPS.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: tasky
+  namespace: tasky
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/healthcheck-path: /
+spec:
+  ingressClassName: alb
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: tasky
+                port:
+                  number: 80

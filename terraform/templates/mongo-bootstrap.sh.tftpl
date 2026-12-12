@@ -1,0 +1,88 @@
+#!/bin/bash
+# MongoDB VM bootstrap, rendered by Terraform templatefile() and run once by cloud-init.
+#  - Ubuntu 20.04 + MongoDB ${mongo_version}: both intentionally outdated (brief requirement)
+#  - Authentication enabled; the security group limits network access to EKS
+#  - Daily backup to S3 via cron
+# Log: /var/log/mongo-bootstrap.log
+set -euo pipefail
+exec > >(tee -a /var/log/mongo-bootstrap.log) 2>&1
+
+export DEBIAN_FRONTEND=noninteractive
+REGION="${region}"
+MONGO_VERSION="${mongo_version}"
+ADMIN_SECRET_ID="${admin_secret_id}"
+APP_SECRET_ID="${app_secret_id}"
+
+echo "[bootstrap] installing base packages"
+apt-get update -y
+apt-get install -y gnupg curl awscli
+
+echo "[bootstrap] adding the MongoDB $MONGO_VERSION apt repository"
+curl -fsSL "https://www.mongodb.org/static/pgp/server-$MONGO_VERSION.asc" \
+  | gpg --dearmor -o "/usr/share/keyrings/mongodb-server-$MONGO_VERSION.gpg"
+echo "deb [ arch=amd64,arm64 signed-by=/usr/share/keyrings/mongodb-server-$MONGO_VERSION.gpg ] https://repo.mongodb.org/apt/ubuntu focal/mongodb-org/$MONGO_VERSION multiverse" \
+  > "/etc/apt/sources.list.d/mongodb-org-$MONGO_VERSION.list"
+apt-get update -y
+apt-get install -y mongodb-org
+
+# mongosh ships with MongoDB 6.0+; 4.4 uses the legacy mongo shell
+MONGO_SHELL=$(command -v mongosh || command -v mongo)
+
+echo "[bootstrap] listening on all interfaces (the security group decides who can connect)"
+sed -i 's/bindIp: 127.0.0.1/bindIp: 0.0.0.0/' /etc/mongod.conf
+systemctl enable mongod
+systemctl restart mongod
+
+for _ in $(seq 1 30); do
+  "$MONGO_SHELL" --quiet --eval 'db.runCommand({ ping: 1 })' >/dev/null 2>&1 && break
+  sleep 2
+done
+
+get_secret() {
+  # Retries for a few minutes while the instance role finishes propagating
+  for _ in $(seq 1 30); do
+    if aws secretsmanager get-secret-value --region "$REGION" --secret-id "$1" --query SecretString --output text 2>/dev/null; then
+      return 0
+    fi
+    sleep 10
+  done
+  echo "[bootstrap] could not read secret $1" >&2
+  return 1
+}
+
+ADMIN_PW=$(get_secret "$ADMIN_SECRET_ID")
+APP_PW=$(get_secret "$APP_SECRET_ID")
+
+echo "[bootstrap] creating database users"
+"$MONGO_SHELL" --quiet admin --eval "db.createUser({ user: 'admin', pwd: '$ADMIN_PW', roles: [ { role: 'root', db: 'admin' } ] })"
+"$MONGO_SHELL" --quiet admin --eval "db.createUser({ user: 'tasky', pwd: '$APP_PW', roles: [ { role: 'readWrite', db: 'go-mongodb' } ] })"
+
+echo "[bootstrap] enabling authentication"
+if ! grep -q '^security:' /etc/mongod.conf; then
+  printf '\nsecurity:\n  authorization: enabled\n' >> /etc/mongod.conf
+fi
+systemctl restart mongod
+
+echo "[bootstrap] installing the daily backup job"
+cat > /usr/local/bin/mongo-backup.sh <<'EOF'
+#!/bin/bash
+# Daily MongoDB backup to S3. The bucket is intentionally public-readable (brief requirement).
+set -euo pipefail
+TS=$(date -u +%Y%m%dT%H%M%SZ)
+ARCHIVE="/tmp/mongo-backup-$TS.archive.gz"
+ADMIN_PW=$(aws secretsmanager get-secret-value --region ${region} --secret-id ${admin_secret_id} --query SecretString --output text)
+mongodump --uri "mongodb://admin:$ADMIN_PW@127.0.0.1:27017/?authSource=admin" --gzip --archive="$ARCHIVE"
+aws s3 cp "$ARCHIVE" "s3://${backup_bucket}/backups/mongo-backup-$TS.archive.gz" --region ${region}
+rm -f "$ARCHIVE"
+echo "$(date -u) uploaded mongo-backup-$TS.archive.gz"
+EOF
+chmod 0750 /usr/local/bin/mongo-backup.sh
+
+# Every day at 02:00 UTC
+echo '0 2 * * * root /usr/local/bin/mongo-backup.sh >> /var/log/mongo-backup.log 2>&1' > /etc/cron.d/mongo-backup
+chmod 0644 /etc/cron.d/mongo-backup
+
+echo "[bootstrap] running the first backup now"
+/usr/local/bin/mongo-backup.sh >> /var/log/mongo-backup.log 2>&1 || echo "[bootstrap] first backup failed; cron will retry"
+
+echo "[bootstrap] done"

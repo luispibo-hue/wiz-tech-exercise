@@ -1,0 +1,151 @@
+# Pipeline 2: build, scan, push and deploy the container
+#   build  -> build the image, prove wizexercise.txt is inside, Trivy vulnerability scan + SBOM
+#   push   -> push to ECR (main only), tagged with the git SHA
+#   deploy -> create the app Secret from Secrets Manager, kubectl apply, verify in the running pod
+name: app
+
+on:
+  pull_request:
+    paths: ["app/**", "k8s/**", ".github/workflows/app.yml"]
+  push:
+    branches: [main]
+    paths: ["app/**", "k8s/**", ".github/workflows/app.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  PROJECT: ${{ vars.PROJECT || 'wizex' }}
+  # Set to "1" to block the pipeline on fixable CRITICAL/HIGH vulnerabilities.
+  # "0" (report only) because the brief asks for an outdated stack.
+  TRIVY_EXIT_CODE: "0"
+
+jobs:
+  build:
+    name: Build, scan and push image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Log in to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+
+      - name: Build image
+        run: |
+          IMAGE="${{ steps.ecr.outputs.registry }}/${PROJECT}-tasky:${GITHUB_SHA::12}"
+          docker build -t "$IMAGE" app
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - name: Prove wizexercise.txt is in the image
+        run: docker run --rm --entrypoint cat "$IMAGE" /app/wizexercise.txt
+
+      - name: Trivy vulnerability scan (summary in the log)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}
+          format: table
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: ${{ env.TRIVY_EXIT_CODE }}
+
+      - name: Trivy vulnerability scan (SARIF for the Security tab)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}
+          format: sarif
+          output: trivy.sarif
+          severity: CRITICAL,HIGH
+          exit-code: "0"
+
+      - name: Upload results to GitHub code scanning
+        if: always()
+        continue-on-error: true # needs a public repo or GitHub Advanced Security
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: trivy.sarif
+          category: trivy-image
+
+      - name: Generate SBOM (CycloneDX)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}
+          format: cyclonedx
+          output: sbom.cdx.json
+          exit-code: "0"
+
+      - name: Keep the SBOM with the run
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: sbom.cdx.json
+
+      - name: Push to ECR
+        if: github.event_name != 'pull_request'
+        run: docker push "$IMAGE"
+
+  deploy:
+    name: Deploy to EKS
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Log in to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+
+      - name: Connect kubectl to the cluster
+        run: aws eks update-kubeconfig --name "${PROJECT}-eks" --region "$AWS_REGION"
+
+      - name: Create the app Secret from AWS Secrets Manager
+        run: |
+          kubectl apply -f k8s/namespace.yaml
+          MONGODB_URI=$(aws secretsmanager get-secret-value --secret-id "${PROJECT}/mongodb-uri" --query SecretString --output text)
+          SECRET_KEY=$(aws secretsmanager get-secret-value --secret-id "${PROJECT}/tasky-secret-key" --query SecretString --output text)
+          echo "::add-mask::$MONGODB_URI"
+          echo "::add-mask::$SECRET_KEY"
+          kubectl -n tasky create secret generic tasky-env \
+            --from-literal=MONGODB_URI="$MONGODB_URI" \
+            --from-literal=SECRET_KEY="$SECRET_KEY" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Deploy manifests
+        run: |
+          IMAGE="${{ steps.ecr.outputs.registry }}/${PROJECT}-tasky:${GITHUB_SHA::12}"
+          (cd k8s && kustomize edit set image "tasky-image=$IMAGE")
+          kubectl apply -k k8s
+          kubectl -n tasky rollout status deployment/tasky --timeout=180s
+
+      - name: Verify wizexercise.txt in the running container
+        run: kubectl -n tasky exec deployment/tasky -- cat /app/wizexercise.txt
+
+      - name: Show the app URL
+        run: |
+          for _ in $(seq 1 30); do
+            HOST=$(kubectl -n tasky get ingress tasky -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+            if [ -n "$HOST" ]; then echo "App URL: http://$HOST"; exit 0; fi
+            sleep 10
+          done
+          echo "Load balancer not ready yet; check: kubectl -n tasky get ingress tasky"

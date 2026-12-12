@@ -1,0 +1,22 @@
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+terraform.tfvars
+*.auto.tfvars
+backend.hcl
+.terraform.lock.hcl.bak
+
+# Keys and local secrets
+*.pem
+*.key
+id_*
+.env
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

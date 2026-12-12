@@ -1,0 +1,15 @@
+# Copy to terraform.tfvars for local runs (terraform.tfvars is git-ignored).
+region         = "us-east-1"
+project        = "wizex"
+ssh_public_key = "ssh-ed25519 AAAA... luis@laptop"
+
+# If you run the first apply locally, add the GitHub Actions role here so the
+# pipeline can also manage the cluster. Never list the creator itself.
+cluster_admin_arns = [
+  # "arn:aws:iam::123456789012:role/wizex-github-actions",
+]
+
+# Set false if the lab account already has these in the region
+enable_guardduty    = true
+enable_config       = true
+enable_security_hub = false
