@@ -3,7 +3,7 @@
 # The pipeline's Trivy scan reports the resulting CVEs.
 
 # ---- Build stage: compile a static Go binary ----
-FROM golang:1.19 AS build
+FROM golang:1.25 AS build
 WORKDIR /go/src/tasky
 COPY . .
 RUN go mod download
