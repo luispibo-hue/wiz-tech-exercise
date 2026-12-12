@@ -10,7 +10,7 @@ RUN go mod download
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /go/src/tasky/tasky
 
 # ---- Runtime stage: small Alpine image with only the binary and web assets ----
-FROM alpine:3.17.0 AS release
+FROM alpine:3.25.0 AS release
 WORKDIR /app
 COPY --from=build /go/src/tasky/tasky .
 COPY --from=build /go/src/tasky/assets ./assets
