@@ -100,11 +100,11 @@ Done. Add these as GitHub repository VARIABLES (Settings > Secrets and variables
   TF_STATE_BUCKET   = ${STATE_BUCKET}
   PROJECT           = ${PROJECT}
   SSH_PUBLIC_KEY    = <contents of ~/.ssh/wiz-exercise.pub>
-  CLUSTER_ADMIN_ARNS = ["<your lab user/role ARN>"]   (only if the pipeline runs the first apply)
+  CLUSTER_ADMIN_ARNS = ["${CALLER_ARN}","${ROLE_ARN}"]
 
 Your current identity is: ${CALLER_ARN}
 If it is an assumed-role ARN (arn:aws:sts::...:assumed-role/NAME/session), use the role form
-arn:aws:iam::${ACCOUNT_ID}:role/NAME in CLUSTER_ADMIN_ARNS.
+arn:aws:iam::${ACCOUNT_ID}:role/NAME in CLUSTER_ADMIN_ARNS and terraform.tfvars instead.
 
 For local runs, terraform/backend.hcl has been written:
   cd terraform && terraform init -backend-config=backend.hcl

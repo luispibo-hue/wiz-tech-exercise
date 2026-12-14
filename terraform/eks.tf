@@ -20,7 +20,10 @@ module "eks" {
   enabled_log_types = ["api", "audit", "authenticator", "controllerManager", "scheduler"]
 
   # EKS access entries (the modern replacement for the aws-auth ConfigMap)
-  enable_cluster_creator_admin_permissions = true
+  # Admins are listed explicitly rather than "whoever runs Terraform", so a laptop run
+  # and a pipeline run produce the same access entries and the same KMS key policy.
+  enable_cluster_creator_admin_permissions = false
+  kms_key_administrators                   = var.cluster_admin_arns
   access_entries = {
     for idx, arn in var.cluster_admin_arns : "admin-${idx}" => {
       principal_arn = arn

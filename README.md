@@ -69,7 +69,7 @@ aws cloudtrail describe-trails --query 'trailList[].Name'
 
 # 3a. First deploy locally (fastest feedback)
 cd terraform
-cp terraform.tfvars.example terraform.tfvars   # paste your public key, add the CI role ARN
+cp terraform.tfvars.example terraform.tfvars   # paste your public key, your user ARN and the CI role ARN
 terraform init -backend-config=backend.hcl
 terraform apply
 
