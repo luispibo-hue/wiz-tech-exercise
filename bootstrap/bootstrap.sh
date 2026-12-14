@@ -50,7 +50,16 @@ else
     --thumbprint-list 6938fd4d98bab03faadb97b34396831e3780aea1 1c58a3a8518e8759bf075b76b750d4f2df264fcd
 fi
 
-# Only workflows from this repository can assume the role
+# Only workflows from this repository can assume the role.
+# Repos created after 15 July 2026 get GitHub's immutable OIDC subject, which pins the numeric
+# owner and repo IDs (repo:OWNER@OWNER_ID/REPO@REPO_ID:...). A deleted and re-created repo with
+# the same name gets new IDs, so it can't inherit this trust. (Older repos use repo:OWNER/REPO:...)
+command -v gh >/dev/null || { echo "gh (GitHub CLI) is required to look up the repo IDs"; exit 1; }
+OWNER_ID=$(gh api "repos/${REPO}" --jq .owner.id)
+REPO_ID=$(gh api "repos/${REPO}" --jq .id)
+SUB_PREFIX="repo:${REPO%%/*}@${OWNER_ID}/${REPO##*/}@${REPO_ID}"
+echo "OIDC subject prefix: ${SUB_PREFIX}"
+
 TRUST=$(cat <<JSON
 {
   "Version": "2012-10-17",
@@ -60,7 +69,7 @@ TRUST=$(cat <<JSON
     "Action": "sts:AssumeRoleWithWebIdentity",
     "Condition": {
       "StringEquals": { "${OIDC_URL}:aud": "sts.amazonaws.com" },
-      "StringLike":   { "${OIDC_URL}:sub": "repo:${REPO}:*" }
+      "StringLike":   { "${OIDC_URL}:sub": "${SUB_PREFIX}:*" }
     }
   }]
 }
