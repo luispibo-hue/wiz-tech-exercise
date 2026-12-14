@@ -15,6 +15,8 @@ MAC=$(md mac)
 SUBNET=$(md "network/interfaces/macs/$MAC/subnet-id")
 
 step() { printf '\n==== %s\n' "$1"; }
+# Keep the denial reason, drop AWS's long troubleshooting link and encoded blob so it reads on a shared screen.
+clean() { tail -1 | sed -E 's/ Go to https.*//; s/ Encoded authorization failure message.*//'; }
 
 step "1. Credentials come free from the instance role (IMDSv2)"
 aws sts get-caller-identity --region "$REGION"
@@ -29,12 +31,14 @@ aws ec2 describe-security-groups --region "$REGION" \
 
 step "4. GUARDRAIL: deleting VPC flow logs (covering tracks) is blocked by the permissions boundary"
 FLOW_LOG=$(aws ec2 describe-flow-logs --region "$REGION" --query 'FlowLogs[0].FlowLogId' --output text)
-aws ec2 delete-flow-logs --dry-run --region "$REGION" --flow-log-ids "$FLOW_LOG" 2>&1 | tail -1
+aws ec2 delete-flow-logs --dry-run --region "$REGION" --flow-log-ids "$FLOW_LOG" 2>&1 | clean
 
-step "5. GUARDRAIL: stopping CloudTrail is blocked"
-aws cloudtrail stop-logging --region "$REGION" --name "${PROJECT}-trail" 2>&1 | tail -1
+# Two locks here: the role was never granted CloudTrail, and the boundary denies it as well.
+# AWS names only one denying policy type per error, so this one reads "no identity-based policy allows".
+step "5. GUARDRAIL: stopping CloudTrail is blocked (the role never had it, and the boundary denies it too)"
+aws cloudtrail stop-logging --region "$REGION" --name "${PROJECT}-trail" 2>&1 | clean
 
 step "6. GUARDRAIL: creating an IAM backdoor user is blocked"
-aws iam create-user --user-name backdoor-demo 2>&1 | tail -1
+aws iam create-user --user-name backdoor-demo 2>&1 | clean
 
-printf '\nDone. Steps 2-3 show the blast radius; steps 4-6 show the boundary containing it.\n'
+printf '\nDone. Steps 2-3 show the blast radius; steps 4-6 show the guardrails containing it.\n'
