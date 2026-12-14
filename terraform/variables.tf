@@ -47,13 +47,16 @@ variable "ssh_public_key" {
 
 variable "cluster_admin_arns" {
   description = <<-EOT
-    Extra IAM principals that get EKS cluster-admin, in addition to whoever creates the cluster.
-    Typical use: if you run the first apply locally, put the GitHub Actions role ARN here.
-    If the pipeline runs the first apply, put your own lab user/role ARN here instead.
-    Do not list the creator itself, or EKS rejects the duplicate access entry.
+    IAM principals that get EKS cluster-admin and administer the cluster's KMS key.
+    List both your lab user (or role) and the GitHub Actions role, and use the same list
+    in the CLUSTER_ADMIN_ARNS repo variable, so local and pipeline runs match.
   EOT
   type        = list(string)
-  default     = []
+
+  validation {
+    condition     = length(var.cluster_admin_arns) > 0
+    error_message = "List at least one admin: your lab user and the GitHub Actions role."
+  }
 }
 
 variable "lbc_chart_version" {
