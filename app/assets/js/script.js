@@ -47,7 +47,7 @@ function showTodo(filter,todos = "",changeAllTodos) {
         allTodos.forEach((todo) => {
             let completed = todo.status == "completed" ? "checked" : "";
             if(filter == todo.status || filter == "all") {
-                liTag += `<li class="task">
+                liTag += `<li class="task${String(todo.name || "").startsWith("SECTION:") ? " section" : ""}">
                             <label for="${todo["ID"]}">
                                 <input onclick="updateStatus(this)" type="checkbox" id="${todo["ID"]}" ${completed}>
                                 <p class="${completed}">${todo.name}</p>

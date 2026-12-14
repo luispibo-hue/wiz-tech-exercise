@@ -232,26 +232,60 @@ body{
   }
 }
 
-/* Live-demo layout: a wider card and a denser, taller list, so the full
-   requirements checklist fits on a desktop screen. Phones keep the original layout. */
+/* Live-demo layout for screen sharing: a wide card, large high-contrast text, bigger
+   checkboxes, and the brief's SECTION lines shown as headers. Phones keep the original layout. */
 @media (min-width: 700px) {
   .wrapper{
-    max-width: 640px;
-    margin: 28px auto;
-    padding: 20px 0 22px;
+    max-width: min(1280px, 94vw);
+    margin: 22px auto;
+    padding: 22px 0 24px;
   }
   .task-box{
-    margin-top: 12px;
+    margin-top: 14px;
+    padding: 0 30px 10px 34px;
   }
   .task-box .task{
-    font-size: 15px;
-    margin-bottom: 6px;
-    padding-bottom: 6px;
+    font-size: 19px;
+    line-height: 1.45;
+    margin-bottom: 0;
+    padding: 6px 0 7px;
+    border-bottom: 1px solid rgba(255,255,255,0.16);
   }
   .task label input{
+    width: 20px;
+    height: 20px;
     margin-top: 5px;
+    flex-shrink: 0;
+    accent-color: #2EA043;
+  }
+  .task label p{
+    margin-left: 16px;
+    color: #F4F7F9;
+  }
+  .task label p.checked{
+    color: #93A4AD;
+  }
+  .task-box .task.section{
+    margin-top: 12px;
+    padding: 7px 12px 7px 10px;
+    background: rgba(60,135,255,0.20);
+    border-bottom: 0;
+    border-radius: 6px;
+  }
+  .task-box .task.section:first-child{
+    margin-top: 0;
+  }
+  .task.section label input{
+    margin-top: 2px;
+  }
+  .task.section label p{
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #A9CBFF;
   }
   .task-box.overflow{
-    max-height: calc(100vh - 220px);
+    max-height: calc(100vh - 235px);
   }
 }
