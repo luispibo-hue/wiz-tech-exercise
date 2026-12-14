@@ -231,3 +231,27 @@ body{
     margin-top: 4px;
   }
 }
+
+/* Live-demo layout: a wider card and a denser, taller list, so the full
+   requirements checklist fits on a desktop screen. Phones keep the original layout. */
+@media (min-width: 700px) {
+  .wrapper{
+    max-width: 640px;
+    margin: 28px auto;
+    padding: 20px 0 22px;
+  }
+  .task-box{
+    margin-top: 12px;
+  }
+  .task-box .task{
+    font-size: 15px;
+    margin-bottom: 6px;
+    padding-bottom: 6px;
+  }
+  .task label input{
+    margin-top: 5px;
+  }
+  .task-box.overflow{
+    max-height: calc(100vh - 220px);
+  }
+}
