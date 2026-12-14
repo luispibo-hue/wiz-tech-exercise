@@ -43,9 +43,10 @@ func ValidateSession(c * gin.Context) (bool){
 }
 
 func GenerateJWT(userid string) (string ,error, time.Time) {
-	// Declare the expiration time of the token
-	// here, we have kept it as 5 minutes
-	expirationTime := time.Now().Add(5 * time.Minute)
+	// Declare the expiration time of the token.
+	// Upstream tasky used 5 minutes; raised to 60 so a 45-minute live demo doesn't
+	// log the presenter out midway. Production would pair short tokens with refresh.
+	expirationTime := time.Now().Add(60 * time.Minute)
 	// Create the JWT claims, which includes the username and expiry time
 	claims := &Claims{
 		Username: userid,
