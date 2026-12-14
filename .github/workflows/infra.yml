@@ -44,7 +44,8 @@ jobs:
           framework: terraform
           # Report but don't block: the brief requires these misconfigurations.
           # In a real pipeline, set soft_fail to false so failed checks stop the deploy.
-          soft_fail: true
+          soft_fail: false
+          check: CKV_AWS_24
           output_format: cli,sarif
           output_file_path: console,checkov.sarif
 
