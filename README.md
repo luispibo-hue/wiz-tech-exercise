@@ -98,8 +98,10 @@ Around it: CloudTrail, GuardDuty, AWS Config, VPC flow logs and EKS control plan
    credentials come from instance metadata (IMDSv2 only), are short-lived and rotate automatically.
 3. `mongodump` connects to MongoDB on `127.0.0.1` and writes a gzipped archive.
 4. `aws s3 cp` uploads it over HTTPS to `backups/mongo-backup-<UTC timestamp>.archive.gz`, then the local copy
-   is deleted. The role can only `s3:PutObject` under `backups/`: it cannot read, list or delete backups. The
-   bucket encrypts objects at rest (SSE-S3).
+   is deleted. The role's own policy allows only `s3:PutObject` under `backups/`, with no delete. Reading and
+   listing are open to everyone through the public bucket policy, the weakness the brief requires. The bucket
+   encrypts objects at rest (SSE-S3) but isn't versioned, so a write could replace an existing backup: Object
+   Lock would prevent that.
 
 Code: the script and cron job in
 [`terraform/templates/mongo-bootstrap.sh.tftpl`](terraform/templates/mongo-bootstrap.sh.tftpl#L66-L83), and the
